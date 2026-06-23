@@ -2766,7 +2766,6 @@ public class WapConfigSurface extends BasicService {
         prpdWapConfig.setIfAllowSelectLastYearRenewalDate(null == addWapDTO.getIfAllowSelectLastYearRenewalDate()?"":addWapDTO.getIfAllowSelectLastYearRenewalDate());
         prpdWapConfig.setTimestamp(new Date());
         prpdWapConfig.setStartinsureddate(null == addWapDTO.getStartInsureddate()?"":addWapDTO.getStartInsureddate());//学幼险起保日�?
-        List<PlanResultVO> list = null;
         //增加校验如果对应的linkcode在数据库可以查询到数据直接返回已存在
         String linkCode=prpdWapConfig.getLinkcode();
         if(StringUtils.isNotEmpty(linkCode)){
@@ -2795,7 +2794,7 @@ public class WapConfigSurface extends BasicService {
         }else{
             prpdWapConfig.setPlatformcode("WPE000000");
         }
-        if ("ECD".equals(addWapDTO.getAddproduct()) || "ECL".equals(addWapDTO.getAddproduct()) || "EEW".equals(addWapDTO.getAddproduct()) || "ECE".equals(addWapDTO.getAddproduct()) || "LCJ".equals(addWapDTO.getAddproduct()) || "ZKF".equals(addWapDTO.getAddproduct())) {
+        if (isStudyProduct(addWapDTO.getAddproduct())) {
             prpdWapConfig.setExtend3(addWapDTO.getDefaultStartdate());
             ApiResponse<AddWapVO> checkRiskResult = checkDefaultDateInfo(prpdWapConfig,  addWapDTO.getAddproduct(), addWapDTO.getStartInsureddate(),addWapDTO.getStartInsureddateStart(), addWapDTO.getStartInsureddateEnd(), addWapDTO.getIsDefaultDateFlag(), addWapDTO.getDefaultStartdate());
             if (checkRiskResult != null) return checkRiskResult;
@@ -2824,7 +2823,7 @@ public class WapConfigSurface extends BasicService {
         if (checkPlanResult !=  null) return ApiResponse.checkResult(checkPlanResult);
         ApiResponse<AddWapVO> checkDefaultEndDateInfoResult = checkDefaultEndDateInfo(prpdWapConfig,  addWapDTO);
         if (checkDefaultEndDateInfoResult != null) return checkDefaultEndDateInfoResult;
-        if ("ECD".equals(addWapDTO.getAddproduct()) || "ECL".equals(addWapDTO.getAddproduct()) || "EEW".equals(addWapDTO.getAddproduct()) || "ECE".equals(addWapDTO.getAddproduct()) || "LCJ".equals(addWapDTO.getAddproduct()) || "ZKF".equals(addWapDTO.getAddproduct())) {
+        if (isStudyProduct(addWapDTO.getAddproduct())) {
             StringBuilder errormsg;
             if(Integer.parseInt(wapConfigService.countvalidStaffInfoTemp(sessionId,"1","0"))>0){
                 resultVO.setFlag("studentInfoError");
@@ -2899,34 +2898,7 @@ public class WapConfigSurface extends BasicService {
         }
         /**将temp数据copy到Prpdusermemory*/
         List<Prpcinsuredtemp> hoderList  = prpcinsuredtempMapper.queryBysessionId(sessionId);	//查询临时表预置投保人
-        List<Prpdusermemory> usermemorys = new ArrayList<Prpdusermemory>();
-        int lino = 0;
-        Prpdusermemory usermemory;
-        for (int i = 0; i < hoderList.size(); i++)
-        {
-            usermemory = new Prpdusermemory();
-            lino = lino + 1;
-            Prpcinsuredtemp prpcinsuredtemp = hoderList.get(i);
-            usermemory.setUsercode(linkCode);
-            usermemory.setRiskcode("COM");
-            usermemory.setMemorytype(String.valueOf(lino));
-            usermemory.setHodername(prpcinsuredtemp.getInsuredname());
-            usermemory.setHoderidentifytype(prpcinsuredtemp.getIdentifytype());
-            usermemory.setHoderidentifynumber(prpcinsuredtemp.getIdentifynumber()); //社会统一信用代码
-            usermemory.setHoderphonenumber(prpcinsuredtemp.getPhonenumber());
-            usermemory.setHoderename(prpcinsuredtemp.getInsuredename());  //客户代码
-            usermemory.setValidstatus("1");
-            usermemory.setExtend1(prpcinsuredtemp.getAliasname());  //组织机构代码
-            usermemory.setExtend8(prpcinsuredtemp.getPostcode()); //行业代码借用字段
-            usermemory.setExtend9(prpcinsuredtemp.getPostaddress()); //行业名称借用字段
-            usermemory.setInserttimeforhis(new Date());
-            usermemory.setOperatetimeforhis(new Date());
-            usermemory.setHoderunittype(prpcinsuredtemp.getHoderunittype());
-            usermemory.setHoderlinername(prpcinsuredtemp.getHoderlinername());
-            usermemorys.add(usermemory);
-        }
-        SqlSessionFactory sessionFactory = ApplicationContextRegister.getBean("gaussDBSqlSessionFactory",SqlSessionFactory.class);
-        SqlSession sqlSession = null;
+        List<Prpdusermemory> usermemorys = buildUsermemories(hoderList, linkCode);
         try {
             //开始保存数据：
             Uticonfig config = uticonfigService.findByPKAndValidstatus("1", "startdatetohourflag_"+prpdWapConfig.getRiskcode(), "10000000", "COM");
@@ -2955,7 +2927,7 @@ public class WapConfigSurface extends BasicService {
             String addType = (combineSaleRisk.getConfigvalue().contains(prpdWapConfig.getRiskcode()) ||  combineSaleRisk2.getConfigvalue().contains(prpdWapConfig.getRiskcode()))?"degree":"common";
             wapConfigService.addWapPlan(sessionId,comCode,addType);// 如果是联合售卖的产品，进行单方案处理
             wapConfigService.updateTime(prpdWapConfig);
-            if("ECD".equals(addWapDTO.getAddproduct()) || "ECL".equals(addWapDTO.getAddproduct()) || "EEW".equals(addWapDTO.getAddproduct()) || "ECE".equals(addWapDTO.getAddproduct()) || "LCJ".equals(addWapDTO.getAddproduct())|| "ZKF".equals(addWapDTO.getAddproduct())){
+            if(isStudyProduct(addWapDTO.getAddproduct())){
 //                wapConfigService.saveStaffInfo(sessionId, prpdWapConfig.getUuid(), "1");
 //                wapConfigService.saveSchoolInfo(sessionId, prpdWapConfig.getUuid());//学幼险学校数�?
 //                wapConfigService.saveClassInfo(sessionId, prpdWapConfig.getUuid());//学幼险班级年级数�?
@@ -3682,7 +3654,7 @@ public class WapConfigSurface extends BasicService {
             prpdWapConfig.setStartinsureddate(null == addWapDTO.getStartInsureddate()?"":addWapDTO.getStartInsureddate());//学幼险起保日�?
             prpdWapConfig.setIfAllowSelectLastYearRenewalDate(null == addWapDTO.getIfAllowSelectLastYearRenewalDate()?"":addWapDTO.getIfAllowSelectLastYearRenewalDate());
 
-            if("ECD".equals(prpdWapConfig.getRiskcode()) || "ECL".equals(prpdWapConfig.getRiskcode()) || "EEW".equals(prpdWapConfig.getRiskcode()) || "ECE".equals(prpdWapConfig.getRiskcode()) || "LCJ".equals(prpdWapConfig.getRiskcode()) || "ZKF".equals(prpdWapConfig.getRiskcode())){
+            if(isStudyProduct(prpdWapConfig.getRiskcode())){
                 prpdWapConfig.setExtend3(addWapDTO.getDefaultStartdate());
                 //学幼险固定起保校�?
                 ApiResponse<AddWapVO> checkRiskResult = checkDefaultDateInfo(prpdWapConfig,  prpdWapConfig.getRiskcode(), addWapDTO.getStartInsureddate(),addWapDTO.getStartInsureddateStart(), addWapDTO.getStartInsureddateEnd(), addWapDTO.getIsDefaultDateFlag(), addWapDTO.getDefaultStartdate());
@@ -3715,11 +3687,11 @@ public class WapConfigSurface extends BasicService {
             //ZFO被保险人�?
             if("ZFO".equals(prpdWapConfig.getRiskcode()) || "EB5".equals(prpdWapConfig.getRiskcode())){
                 if(null != numberofinsurer && !"".equals(numberofinsurer.trim())){
-                    prpdWapConfig.setNumberofinsurer(new Integer(numberofinsurer));
+                    prpdWapConfig.setNumberofinsurer(Integer.valueOf(numberofinsurer));
                 }else{
                     prpdWapConfig.setNumberofinsurer(0);
                 }
-            }else if("ECD".equals(prpdWapConfig.getRiskcode()) || "ECL".equals(prpdWapConfig.getRiskcode()) || "EEW".equals(prpdWapConfig.getRiskcode()) || "ECE".equals(prpdWapConfig.getRiskcode()) || "LCJ".equals(prpdWapConfig.getRiskcode()) || "ZKF".equals(prpdWapConfig.getRiskcode())){
+            }else if(isStudyProduct(prpdWapConfig.getRiskcode())){
                 prpdWapConfig.setExtend3(addWapDTO.getDefaultStartdate());
                 //学校省市�?
                 prpdWapConfig.setSchoolprovince(null ==schoolprovince?"":schoolprovince);
@@ -3937,32 +3909,7 @@ public class WapConfigSurface extends BasicService {
             }
             /**将temp数据copy到Prpdusermemory*/
             List<Prpcinsuredtemp> hoderList  = prpcinsuredtempMapper.queryBysessionId(sessionid);	//查询临时表预置投保人
-            List<Prpdusermemory> usermemorys = new ArrayList<Prpdusermemory>();
-            int lino = 0;
-            Prpdusermemory usermemory;
-            for (int i = 0; i < hoderList.size(); i++)
-            {
-                usermemory = new Prpdusermemory();
-                lino = lino + 1;
-                Prpcinsuredtemp prpcinsuredtemp = hoderList.get(i);
-                usermemory.setUsercode(linkcode);
-                usermemory.setRiskcode("COM");
-                usermemory.setMemorytype(String.valueOf(lino));
-                usermemory.setHodername(prpcinsuredtemp.getInsuredname());
-                usermemory.setHoderidentifytype(prpcinsuredtemp.getIdentifytype());
-                usermemory.setHoderidentifynumber(prpcinsuredtemp.getIdentifynumber()); //社会统一信用代码
-                usermemory.setHoderphonenumber(prpcinsuredtemp.getPhonenumber());
-                usermemory.setHoderename(prpcinsuredtemp.getInsuredename());  //客户代码
-                usermemory.setValidstatus("1");
-                usermemory.setExtend1(prpcinsuredtemp.getAliasname());  //组织机构代码
-                usermemory.setExtend8(prpcinsuredtemp.getPostcode()); //行业代码借用字段
-                usermemory.setExtend9(prpcinsuredtemp.getPostaddress()); //行业名称借用字段
-                usermemory.setInserttimeforhis(new Date());
-                usermemory.setOperatetimeforhis(new Date());
-                usermemory.setHoderunittype(prpcinsuredtemp.getHoderunittype());
-                usermemory.setHoderlinername(prpcinsuredtemp.getHoderlinername());
-                usermemorys.add(usermemory);
-            }
+            List<Prpdusermemory> usermemorys = buildUsermemories(hoderList, linkcode);
             prpdusermemoryMapper.deleteByUsercode(linkcode);
             //预置投保�?
             if (CollectionUtils.isNotEmpty(usermemorys)){
@@ -3984,7 +3931,7 @@ public class WapConfigSurface extends BasicService {
                     commonService.insertServiceManager(prpdWapConfig.getServicemanager(), userclassificationCode, groupCode);
                 }
             }
-            if("ECD".equals(prpdWapConfig.getRiskcode()) || "ECL".equals(prpdWapConfig.getRiskcode()) || "EEW".equals(prpdWapConfig.getRiskcode()) || "ECE".equals(prpdWapConfig.getRiskcode()) || "LCJ".equals(prpdWapConfig.getRiskcode()) || "ZKF".equals(prpdWapConfig.getRiskcode())){
+            if(isStudyProduct(prpdWapConfig.getRiskcode())){
                 wapOutService.sendWapLearningRelated(prpdWapConfig.getUuid(),"prpdstaffinfo","delete");
                 wapConfigService.saveEditStaffInfo(sessionid, uuid, "1");
                 wapOutService.sendWapLearningRelated(prpdWapConfig.getUuid(),"prpdstaffinfo","add");
@@ -4074,7 +4021,7 @@ public class WapConfigSurface extends BasicService {
             if (null != sqlSession){
                 sqlSession.rollback();
             }
-            e.printStackTrace();
+            log.error(e.getMessage(), e);
             return ApiResponse.fail(BusinessStatus.ERROR,e,resultVO);
         }finally {
             if("WE3".equals(prpdWapConfig.getRiskcode())){
@@ -4085,6 +4032,53 @@ public class WapConfigSurface extends BasicService {
         return ApiResponse.businessOk(resultVO);
     }
 
+
+    /**
+     * 学幼险类产品代码集合（ECD/ECL/EEW/ECE/LCJ/ZKF）
+     */
+    private static final Set<String> STUDY_PRODUCT_CODES =
+            new HashSet<>(Arrays.asList("ECD", "ECL", "EEW", "ECE", "LCJ", "ZKF"));
+
+    /**
+     * 是否为学幼险类产品（ECD/ECL/EEW/ECE/LCJ/ZKF）
+     */
+    private boolean isStudyProduct(String riskCode) {
+        return STUDY_PRODUCT_CODES.contains(riskCode);
+    }
+
+    /**
+     * 将临时表预置投保人数据转换为 Prpdusermemory 列表
+     *
+     * @param hoderList 临时表预置投保人列表
+     * @param linkCode  链接代码
+     * @return 预置投保人记忆列表
+     */
+    private List<Prpdusermemory> buildUsermemories(List<Prpcinsuredtemp> hoderList, String linkCode) {
+        List<Prpdusermemory> usermemorys = new ArrayList<>();
+        int lino = 0;
+        for (Prpcinsuredtemp prpcinsuredtemp : hoderList) {
+            lino = lino + 1;
+            Prpdusermemory usermemory = new Prpdusermemory();
+            usermemory.setUsercode(linkCode);
+            usermemory.setRiskcode("COM");
+            usermemory.setMemorytype(String.valueOf(lino));
+            usermemory.setHodername(prpcinsuredtemp.getInsuredname());
+            usermemory.setHoderidentifytype(prpcinsuredtemp.getIdentifytype());
+            usermemory.setHoderidentifynumber(prpcinsuredtemp.getIdentifynumber()); //社会统一信用代码
+            usermemory.setHoderphonenumber(prpcinsuredtemp.getPhonenumber());
+            usermemory.setHoderename(prpcinsuredtemp.getInsuredename());  //客户代码
+            usermemory.setValidstatus("1");
+            usermemory.setExtend1(prpcinsuredtemp.getAliasname());  //组织机构代码
+            usermemory.setExtend8(prpcinsuredtemp.getPostcode()); //行业代码借用字段
+            usermemory.setExtend9(prpcinsuredtemp.getPostaddress()); //行业名称借用字段
+            usermemory.setInserttimeforhis(new Date());
+            usermemory.setOperatetimeforhis(new Date());
+            usermemory.setHoderunittype(prpcinsuredtemp.getHoderunittype());
+            usermemory.setHoderlinername(prpcinsuredtemp.getHoderlinername());
+            usermemorys.add(usermemory);
+        }
+        return usermemorys;
+    }
 
     public ApiResponse updatePlantempByDegree(ReqModel<WapPlanDTO> reqModel){
         WapPlanDTO wapPlanDTO = reqModel.getBody();
